@@ -12,11 +12,6 @@ mapboxgl.accessToken = process.env.NEXT_PUBLIC_MAPBOX_TOKEN!
 
 interface Capa { id: string; label: string; icon: string; color: string; activa: boolean }
 interface ElementoSeleccionado { tipo: string; datos: any }
-export interface MapaCentralProps {
-  initialLat?: number
-  initialLng?: number
-  initialZoom?: number
-}
 
 const CAPAS_INICIALES: Capa[] = [
   { id: 'luminarias', label: 'Luminarias', icon: '💡', color: '#f59e0b', activa: true },
@@ -168,7 +163,7 @@ function MiniMapa({ mapRef }: { mapRef: React.MutableRefObject<mapboxgl.Map|null
   )
 }
 
-export default function MapaCentral({ initialLat, initialLng, initialZoom }: MapaCentralProps) {
+export default function MapaCentral() {
   const mapContainer = useRef<HTMLDivElement>(null)
   const map = useRef<mapboxgl.Map|null>(null)
   const draw = useRef<any>(null)
@@ -208,10 +203,10 @@ export default function MapaCentral({ initialLat, initialLng, initialZoom }: Map
   const pendienteMarkers = useRef<mapboxgl.Marker[]>([])
   const [resultadoPendiente, setResultadoPendiente] = useState<{distancia:number;desnivel:number;pendiente:number;grados:number}|null>(null)
   const [capaSeleccionada, setCapaSeleccionada] = useState<string|null>(null)
+  const [panelCapas, setPanelCapas] = useState(false)
 
   // Herramienta de medicion
   const [panelMedicion, setPanelMedicion] = useState(false)
-  const [panelCapas, setPanelCapas] = useState(false)
   const [panelOrtofoto, setPanelOrtofoto] = useState(false)
   const [ortofotos, setOrtofotos] = useState<{id:string;nombre:string;opacidad:number;visible:boolean;dbId?:string}[]>([])
 
@@ -251,16 +246,11 @@ export default function MapaCentral({ initialLat, initialLng, initialZoom }: Map
     const params = new URLSearchParams(window.location.search)
     const initLat = params.get('lat'), initLng = params.get('lng')
     const initZoom = params.get('zoom'), initPitch = params.get('pitch'), initBearing = params.get('bearing')
-    const hasInitialCoords = typeof initialLat === 'number' && typeof initialLng === 'number'
-    const center: [number, number] = hasInitialCoords
-      ? [initialLng, initialLat]
-      : (initLng && initLat ? [parseFloat(initLng), parseFloat(initLat)] : [-98.7110, 20.1010])
-    const zoom = typeof initialZoom === 'number' ? initialZoom : (initZoom ? parseFloat(initZoom) : 13)
     map.current = new mapboxgl.Map({
       container: mapContainer.current,
       style: 'mapbox://styles/mapbox/satellite-streets-v12',
-      center,
-      zoom,
+      center: initLng&&initLat ? [parseFloat(initLng),parseFloat(initLat)] : [-98.7110,20.1010],
+      zoom: initZoom ? parseFloat(initZoom) : 13,
       pitch: initPitch ? parseFloat(initPitch) : 45,
       bearing: initBearing ? parseFloat(initBearing) : -17,
       antialias: true,
@@ -983,17 +973,17 @@ export default function MapaCentral({ initialLat, initialLng, initialZoom }: Map
       setOrtofotos(prev=>[...prev,{id,nombre:orto.nombre??'Ortofoto',opacidad:orto.opacidad??80,visible:orto.visible!==false,dbId:orto.id}])
     })
 
-    const { data: viviendas } = await supabase.from('viviendas').select('*')
-    viviendas?.forEach((viv: any) => {
-      if (!viv.lat || !viv.lng) return
-      const color = viv.estatus === 'activa' ? '#10b981' : viv.estatus === 'deshabitada' ? '#6b7280' : '#f59e0b'
-      const svg = `<svg width="30" height="30" viewBox="0 0 30 30" fill="none"><circle cx="15" cy="15" r="13" fill="${color}" stroke="white" stroke-width="2"/><path d="M15 7 L22 13 L22 22 L8 22 L8 13 Z" fill="white" opacity="0.9"/><rect x="12" y="16" width="6" height="6" rx="0.5" fill="${color}"/></svg>`
-      const el = document.createElement('div')
-      el.dataset.capa = 'viviendas'
-      el.style.cssText = 'width:30px;height:30px;cursor:pointer;filter:drop-shadow(0 2px 4px rgba(0,0,0,0.4));'
-      el.innerHTML = svg
-      el.addEventListener('click', () => setElementoSeleccionado({ tipo: 'vivienda', datos: viv }))
-      const mk = new mapboxgl.Marker({ element: el, anchor: 'center' }).setLngLat([viv.lng, viv.lat]).addTo(map.current!)
+    const {data:viviendas}=await supabase.from('viviendas').select('*')
+    viviendas?.forEach(viv=>{
+      if (!viv.lat||!viv.lng) return
+      const color=viv.estatus==='activa'?'#10b981':viv.estatus==='deshabitada'?'#6b7280':'#f59e0b'
+      const svg=`<svg width="30" height="30" viewBox="0 0 30 30" fill="none"><circle cx="15" cy="15" r="13" fill="${color}" stroke="white" stroke-width="2"/><path d="M15 7 L22 13 L22 22 L8 22 L8 13 Z" fill="white" opacity="0.9"/><rect x="12" y="16" width="6" height="6" rx="0.5" fill="${color}"/></svg>`
+      const el=document.createElement('div')
+      el.dataset.capa='viviendas'
+      el.style.cssText='width:30px;height:30px;cursor:pointer;filter:drop-shadow(0 2px 4px rgba(0,0,0,0.4));'
+      el.innerHTML=svg
+      el.addEventListener('click',()=>setElementoSeleccionado({tipo:'vivienda',datos:viv}))
+      const mk=new mapboxgl.Marker({element:el,anchor:'center'}).setLngLat([viv.lng,viv.lat]).addTo(map.current!)
       marcadores.current.push(mk)
     })
   }
@@ -1103,7 +1093,7 @@ export default function MapaCentral({ initialLat, initialLng, initialZoom }: Map
     const esTiff = file.name.toLowerCase().endsWith('.tif') || file.name.toLowerCase().endsWith('.tiff')
 
     let url: string
-    let coords: [[number, number], [number, number], [number, number], [number, number]]
+    let coords: [[number,number],[number,number],[number,number],[number,number]]
 
     if (esTiff) {
       // Leer GeoTIFF y extraer coordenadas reales
@@ -1169,7 +1159,7 @@ export default function MapaCentral({ initialLat, initialLng, initialZoom }: Map
 
     // Subir a Supabase Storage
     const ext = esTiff ? 'png' : (file.name.split('.').pop()??'jpg')
-    const path = `ortofotos/${Date.now()}.${ext}`
+    const path = `${Date.now()}.${ext}`
     const blob = await (await fetch(url)).blob()
     const { error: uploadError } = await supabase.storage.from('ortofotos').upload(path, blob, { contentType: 'image/'+ext })
     if (uploadError) { alert('Error al subir: '+uploadError.message); return }
@@ -1292,39 +1282,12 @@ export default function MapaCentral({ initialLat, initialLng, initialZoom }: Map
     setBuscando(true)
     try {
       const token = process.env.NEXT_PUBLIC_MAPBOX_TOKEN
-      if (!token) {
-        console.warn('Falta NEXT_PUBLIC_MAPBOX_TOKEN para geocodificación.')
-        setResultadosBusqueda([])
-        return
-      }
-
-      const url = `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(query)}.json?access_token=${token}&language=es&country=mx&proximity=-98.7110,20.1010&limit=5`
-      const res = await fetch(url)
-
-      if (!res.ok) {
-        const text = await res.text()
-        console.error('Mapbox respondió con error:', text)
-        setResultadosBusqueda([])
-        return
-      }
-
-      const text = await res.text()
-      if (!text.trim()) {
-        setResultadosBusqueda([])
-        return
-      }
-
-      let data: any
-      try {
-        data = JSON.parse(text)
-      } catch {
-        console.error('Mapbox devolvió contenido no JSON:', text.slice(0, 200))
-        setResultadosBusqueda([])
-        return
-      }
-
+      const res = await fetch(
+        `https://api.mapbox.com/geocoding/v5/mapbox.places/${encodeURIComponent(query)}.json?access_token=${token}&language=es&country=mx&proximity=-98.7110,20.1010&limit=5`
+      )
+      const data = await res.json()
       setResultadosBusqueda(data.features ?? [])
-    } catch(e) { console.error('Error en buscarDireccion:', e) }
+    } catch(e) { console.error(e) }
     finally { setBuscando(false) }
   }
 
