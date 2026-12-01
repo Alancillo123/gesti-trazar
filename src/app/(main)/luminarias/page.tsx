@@ -5,6 +5,7 @@ import { useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import ImportarEmlid from '@/components/ImportarEmlid'
 import { guardarPuntosEmlid, guardarLineasEmlid } from '@/lib/emlid'
+import { espejarEnMongo } from '@/lib/espejo'
 
 interface Luminaria {
   id: string
@@ -125,7 +126,21 @@ export default function LuminariasPage() {
       lat: form.lat ? Number(form.lat) : null,
       lng: form.lng ? Number(form.lng) : null,
     }]).select().single()
-    if (data) setLuminarias((prev) => [data, ...prev])
+    if (data) {
+      setLuminarias((prev) => [data, ...prev])
+      // Copia el registro a MongoDB Atlas (no bloquea ni rompe el guardado si falla)
+      espejarEnMongo('luminarias', data.id, {
+        codigo: data.codigo,
+        ubicacion_texto: data.ubicacion,
+        tipo: data.tipo,
+        estatus: data.estatus,
+        registrado_por: data.registrado_por ?? null,
+        foto_url: data.foto_url ?? null,
+        ubicacion: data.lat != null && data.lng != null
+          ? { type: 'Point', coordinates: [data.lng, data.lat] }
+          : null,
+      })
+    }
     setMostrarFormulario(false)
     setForm({ codigo: '', ubicacion: '', tipo: 'led', estatus: 'operativa', registrado_por: '', lat: '', lng: '' })
     setFotoFile(null)
