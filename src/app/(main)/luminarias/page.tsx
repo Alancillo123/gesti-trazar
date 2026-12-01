@@ -128,18 +128,13 @@ export default function LuminariasPage() {
     }]).select().single()
     if (data) {
       setLuminarias((prev) => [data, ...prev])
-      // Copia el registro a MongoDB Atlas (no bloquea ni rompe el guardado si falla)
-      espejarEnMongo('luminarias', data.id, {
-        codigo: data.codigo,
-        ubicacion_texto: data.ubicacion,
-        tipo: data.tipo,
-        estatus: data.estatus,
-        registrado_por: data.registrado_por ?? null,
-        foto_url: data.foto_url ?? null,
-        ubicacion: data.lat != null && data.lng != null
-          ? { type: 'Point', coordinates: [data.lng, data.lat] }
-          : null,
-      })
+      // Atlas solo guarda la geometría y el enlace (pg_id); los datos administrativos quedan en Supabase
+      if (data.lat != null && data.lng != null) {
+        espejarEnMongo('luminarias', data.id, {
+          codigo: data.codigo,
+          ubicacion: { type: 'Point', coordinates: [data.lng, data.lat] },
+        })
+      }
     }
     setMostrarFormulario(false)
     setForm({ codigo: '', ubicacion: '', tipo: 'led', estatus: 'operativa', registrado_por: '', lat: '', lng: '' })
